@@ -399,6 +399,13 @@
                         topic=":nav"
                     >Ride report
                     </navigation-action>
+                    <navigation-action
+                        id="link--workouts-route"
+                        class="library--switch--heading"
+                        action="workouts:route"
+                        topic=":nav"
+                    >Route
+                    </navigation-action>
                 </div>
                 <workout-editor id="view--workouts-editor" class="sub-tab">
                     <div class="editor-cont">
@@ -607,11 +614,15 @@
 
                         <div class="workout-loader--note">
                             <p class="p">You can load a .zwo workout or a .fit Course file.</p>
-                            <p>NOTE: .fit workouts and gpx files are currently NOT supported.</p>
+                            <p>NOTE: .fit workouts are currently NOT supported. GPX routes are imported from the Route tab.</p>
                         </div>
                     </div>
                     <br/><br/><br/>
                 </div> <!-- workout-list -->
+
+                <div id="view--workouts-route" class="route-preview--tab sub-tab">
+                    <route-preview></route-preview>
+                </div>
             </div>
 
             <div id="settings-page" class="page" page="settings">
