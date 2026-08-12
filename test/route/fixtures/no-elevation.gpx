@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="TopoRide-test" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>No Elevation</name>
+  </metadata>
+  <trk>
+    <name>No Elevation</name>
+    <trkseg>
+      <trkpt lat="45.00000" lon="5.00000"><time>2024-01-01T00:00:00Z</time></trkpt>
+      <trkpt lat="45.00000" lon="5.00100"><time>2024-01-01T00:00:30Z</time></trkpt>
+      <trkpt lat="45.00000" lon="5.00200"><time>2024-01-01T00:01:00Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

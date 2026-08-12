@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="TopoRide-test" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>Flat Route</name>
+  </metadata>
+  <trk>
+    <name>Flat Route</name>
+    <trkseg>
+      <trkpt lat="45.00000" lon="5.00000"><ele>200.0</ele><time>2024-01-01T00:00:00Z</time></trkpt>
+      <trkpt lat="45.00000" lon="5.00100"><ele>200.0</ele><time>2024-01-01T00:00:30Z</time></trkpt>
+      <trkpt lat="45.00000" lon="5.00200"><ele>200.0</ele><time>2024-01-01T00:01:00Z</time></trkpt>
+      <trkpt lat="45.00000" lon="5.00300"><ele>200.0</ele><time>2024-01-01T00:01:30Z</time></trkpt>
+      <trkpt lat="45.00000" lon="5.00400"><ele>200.0</ele><time>2024-01-01T00:02:00Z</time></trkpt>
+      <trkpt lat="45.00000" lon="5.00500"><ele>200.0</ele><time>2024-01-01T00:02:30Z</time></trkpt>
+      <trkpt lat="45.00000" lon="5.00600"><ele>200.0</ele><time>2024-01-01T00:03:00Z</time></trkpt>
+      <trkpt lat="45.00000" lon="5.00700"><ele>200.0</ele><time>2024-01-01T00:03:30Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>
