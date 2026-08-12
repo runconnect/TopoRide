@@ -133,8 +133,10 @@ function buildRouteProfile(args = {}) {
         ));
     }
 
-    // Structural sufficiency.
-    if(rawPoints.length === 0) {
+    // Structural sufficiency. Suppress the generic "no points" notice when an
+    // error already explains why there are no processable points (e.g. file too
+    // large, too many points, parse error) so the UI shows a single, precise cause.
+    if(rawPoints.length === 0 && !hasError(profile.warnings)) {
         profile.warnings.push(error(WarningCode.NoPoints, 'No track points found.'));
     } else if(rawPoints.length === 1) {
         profile.warnings.push(error(WarningCode.SinglePoint, 'Only one track point: cannot build a route.'));
