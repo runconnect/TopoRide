@@ -31,6 +31,23 @@ function fixture() {
     };
 }
 
+// Variant where two consecutive segments differ by less than the 0.5% dedup
+// threshold (5.0% then 5.2%).
+function nearEqualFixture() {
+    return {
+        meta: {distance: 40},
+        points: [
+            {position_lat: 1, position_long: 10, distance: 0,  y: 100},
+            {position_lat: 2, position_long: 20, distance: 20, y: 101},
+            {position_lat: 3, position_long: 30, distance: 40, y: 102},
+        ],
+        pointsSimplified: [
+            {distance: 0,  r: 20, slope: 5.0},
+            {distance: 20, r: 20, slope: 5.2},
+        ],
+    };
+}
+
 function slopesFrom(events) { return events.filter(e => e[0] === 'ui:slope-target-set').map(e => e[1]); }
 function indexesFrom(events) { return events.filter(e => e[0] === 'course:index').map(e => e[1]); }
 function hasDone(events) { return events.some(e => e[0] === 'course:done'); }
@@ -114,6 +131,16 @@ describe('course-engine — progression (offset + clamp, no loop)', () => {
         expect(() => update(s, 1e9)).not.toThrow();
         expect(s.done).toBe(true);
         expect(s.pointIndex).toBe(s.points.length - 1);
+    });
+
+    test('slope commands below the 0.5% dedup threshold are not re-sent (index still advances)', () => {
+        const s = createState();
+        load(s, nearEqualFixture());   // seg0 5.0%, seg1 5.2%
+        startRide(s, 0);               // slope 5.0 dispatched, lastSlope = 5.0
+        expect(slopesFrom(update(s, 10))).toEqual([]);   // still seg0 -> no change
+        const into2 = update(s, 25);                     // seg1, slope 5.2 (delta 0.2)
+        expect(indexesFrom(into2)).toEqual([1]);         // graph progress advances
+        expect(slopesFrom(into2)).toEqual([]);           // but no redundant slope command
     });
 });
 

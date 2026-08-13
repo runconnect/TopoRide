@@ -19,6 +19,15 @@
 // Each function returns an array of [eventType, value] tuples for the singleton
 // to dispatch (kept decoupled from xf here).
 //
+// Slope deduplication: segment slope commands are only (re)sent when the target
+// grade changes by at least SLOPE_EPSILON (0.5 %). This matches the practical
+// resolution of consumer smart trainers (FTMS grade is 0.01 % on the wire but
+// ~0.5 % in real response) and avoids command spam on near-constant grades. The
+// end-of-route and stop neutralizations are single-shot (guarded by state flags)
+// and are NOT subject to this threshold — they always fire exactly once.
+//
+
+const SLOPE_EPSILON = 0.5;   // percent
 
 function isUsableCourse(workout) {
     return !!(
@@ -38,6 +47,7 @@ function createState() {
         pointIndex: 0,
         index: 0,
         slope: 0,
+        lastSlope: NaN,   // last slope actually dispatched (for dedup)
         total: 0,
         points: [],
         simplified: [],
@@ -88,6 +98,7 @@ function startRide(state, currentDistance) {
     state.pointIndex = 0;
     state.index = 0;
     state.slope = segSlope(state.simplified[0]);
+    state.lastSlope = state.slope;
 
     return [
         ['altitude', state.points[0].y],
@@ -113,6 +124,7 @@ function update(state, rawDistance) {
         events.push(['course:index', state.index]);
         events.push(['course:done', undefined]);
         events.push(['ui:slope-target-set', 0]);
+        state.lastSlope = 0;
         return events;
     }
 
@@ -125,8 +137,11 @@ function update(state, rawDistance) {
     if(seg && seg.index !== state.index) {
         state.index = seg.index;
         state.slope = Number.isFinite(seg.slope) ? seg.slope : 0;
-        events.push(['course:index', state.index]);
-        events.push(['ui:slope-target-set', state.slope]);
+        events.push(['course:index', state.index]);   // graph progress always advances
+        if(Math.abs(state.slope - state.lastSlope) >= SLOPE_EPSILON) {
+            state.lastSlope = state.slope;
+            events.push(['ui:slope-target-set', state.slope]);
+        }
     }
     return events;
 }
@@ -136,7 +151,8 @@ function update(state, rawDistance) {
 function stopRide(state) {
     const events = [];
     if(state.started && !state.done) {
-        events.push(['ui:slope-target-set', 0]);
+        events.push(['ui:slope-target-set', 0]);  // neutral, once
+        state.lastSlope = 0;
     }
     resetProgression(state);
     return events;
