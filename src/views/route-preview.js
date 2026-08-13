@@ -8,12 +8,14 @@
 //   - error  : profile.valid === false      -> lists error-level warnings
 //   - valid  : profile.valid === true       -> stats + SVG elevation profile
 //
-// Scope (increment 1): the route lives only in db.route. Importing or removing
-// a route never touches db.workout, the workout library, course.js, or the
-// trainer.
+// Increment 2 adds the "Ride this route" action. That action (only on explicit
+// click, only for a valid single-segment route) sets db.workout to the course
+// shape and navigates to the session screen. It sends NO trainer command and
+// does NOT start the timer — only the existing Start button does.
 //
 
 import { xf } from '../functions.js';
+import { isRideable } from '../route/ride.js';
 
 const SVG_W = 320;
 const SVG_H = 90;
@@ -23,6 +25,7 @@ class RoutePreview extends HTMLElement {
     constructor() {
         super();
         this.profile = null;
+        this.watchStatus = 'stopped';
     }
 
     connectedCallback() {
@@ -51,8 +54,12 @@ class RoutePreview extends HTMLElement {
 
         this.$file.addEventListener('change', this.onFile.bind(this), signal);
         this.$clear.addEventListener('pointerup', this.onClear.bind(this), signal);
+        // Delegated click for the "Ride this route" button, which is re-rendered
+        // inside $content on every route change.
+        this.$content.addEventListener('click', this.onContentClick.bind(this), signal);
 
         xf.sub('db:route', this.onRoute.bind(this), signal);
+        xf.sub('db:watchStatus', this.onWatchStatus.bind(this), signal);
         this.render();
     }
 
@@ -67,7 +74,14 @@ class RoutePreview extends HTMLElement {
     }
 
     onClear(e) {
+        if(this.$clear.disabled) return;
         xf.dispatch('ui:route:clear');
+    }
+
+    onContentClick(e) {
+        const rideBtn = e.target.closest('.route-preview--ride');
+        if(!rideBtn || rideBtn.disabled) return;
+        xf.dispatch('ui:route:ride');
     }
 
     onRoute(profile) {
@@ -75,17 +89,38 @@ class RoutePreview extends HTMLElement {
         this.render();
     }
 
+    onWatchStatus(status) {
+        this.watchStatus = status;
+        this.applyClearState();
+    }
+
+    // The "Remove route" action is disabled while a session is active: a route
+    // that became the current workout must not have its source data removed
+    // silently mid-ride. (Matches the app convention of gating controls during
+    // activity.)
+    applyClearState() {
+        if(!this.$clear) return;
+        const active = this.watchStatus === 'started' || this.watchStatus === 'paused';
+        this.$clear.disabled = active;
+        this.$clear.title = active
+            ? 'Removal unavailable during a ride'
+            : '';
+    }
+
     render() {
         const profile = this.profile;
         if(!profile) {
             this.$content.innerHTML = this.renderEmpty();
+            this.applyClearState();
             return;
         }
         if(!profile.valid) {
             this.$content.innerHTML = this.renderError(profile);
+            this.applyClearState();
             return;
         }
         this.$content.innerHTML = this.renderValid(profile);
+        this.applyClearState();
     }
 
     renderEmpty() {
@@ -115,6 +150,7 @@ class RoutePreview extends HTMLElement {
         const m = profile.meta;
         const p = profile.params;
         const others = profile.warnings; // non-blocking (e.g. multi-segment)
+        const canRide = isRideable(profile);
 
         return `
             <div class="route-preview--valid">
@@ -137,6 +173,15 @@ class RoutePreview extends HTMLElement {
                 </div>
 
                 <div class="route-preview--graph">${elevationSvg(profile)}</div>
+
+                <div class="route-preview--actions">
+                    <button class="route-preview--ride" type="button" ${canRide ? '' : 'disabled'}>
+                        Ride this route
+                    </button>
+                    ${canRide
+                        ? '<p class="route-preview--mode-note">Control mode for this ride: <strong>Simulation (slope)</strong>. Use the Start button on the ride screen to begin.</p>'
+                        : ''}
+                </div>
 
                 ${others.length ? `<ul class="route-preview--warnings">${others.map(w => `<li>${escapeHtml(w.message)}</li>`).join('')}</ul>` : ''}
             </div>
