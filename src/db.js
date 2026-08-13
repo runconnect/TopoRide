@@ -5,6 +5,7 @@ import { idb } from './storage/idb.js';
 import { ControlMode, } from './ble/enums.js';
 import { TimerStatus, } from './activity/enums.js';
 import { readGpxToRoute } from './route/gpx-route.js';
+import { createRideHandler, } from './route/ride.js';
 import {
     MAX_FILE_BYTES,
     buildRouteProfile,
@@ -389,6 +390,12 @@ xf.reg('ui:route:upload', async function(file, db) {
 xf.reg('ui:route:clear', function(_, db) {
     db.route = null;
 });
+// Ride an imported route: convert the RouteProfile to the FIT-course shape and
+// set it as the current workout (only on explicit action). Sends NO trainer
+// command and does NOT start the timer — only the Start button does. Leaves
+// db.route intact. Multi-segment and invalid routes are blocked inside the
+// handler (routeToCourse returns null).
+xf.reg('ui:route:ride', createRideHandler(xf));
 xf.reg('watch:stopped', (_, db) => {
     try {
         models.activity.createFromCurrent(db);
