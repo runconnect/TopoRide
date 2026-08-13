@@ -33,6 +33,11 @@ function Course() {
     xf.sub('ui:workoutStart', ()      => emit(engine.startRide(state, currentDistance)), signal);
     xf.sub('ui:watchStart',   ()      => emit(engine.startRide(state, currentDistance)), signal);
     xf.sub('watch:stopped',   ()      => emit(engine.stopRide(state)), signal);
+    // Trainer connection: on a disconnect during an active ride, record that a
+    // neutralization is owed (no command is sent while unreachable); on reconnect,
+    // if the ride is still active, request neutral slope exactly once.
+    xf.sub('ble:controllable:disconnected', () => emit(engine.onTrainerDisconnect(state)), signal);
+    xf.sub('ble:controllable:connected',    () => emit(engine.onTrainerReconnect(state)), signal);
 
     function emit(events) {
         for(const [type, value] of events) {

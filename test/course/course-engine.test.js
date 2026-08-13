@@ -10,6 +10,8 @@ import {
     startRide,
     update,
     stopRide,
+    onTrainerDisconnect,
+    onTrainerReconnect,
 } from '../../src/course-engine.js';
 
 // 40 m total, segments: [0..15) 5%, [15..30) 8%, [30..40] 3%.
@@ -204,5 +206,62 @@ describe('course-engine — stop & neutralization', () => {
         const events = load(s, {meta: {name: 'other'}, intervals: []});   // not a course
         expect(slopesFrom(events)).toEqual([0]);   // neutral handoff
         expect(s.active).toBe(false);              // new workout is not a course
+    });
+});
+
+describe('course-engine — trainer disconnect / reconnect', () => {
+    test('a disconnect during an active ride sets the neutralization flag and sends nothing', () => {
+        const s = createState();
+        load(s, fixture());
+        startRide(s, 0);
+        const events = onTrainerDisconnect(s);
+        expect(s.disconnected).toBe(true);
+        expect(s.neutralizeOnReconnect).toBe(true);
+        expect(events).toEqual([]);                // no command while disconnected
+    });
+
+    test('no slope command is emitted while the trainer is disconnected', () => {
+        const s = createState();
+        load(s, fixture());
+        startRide(s, 0);                           // lastSlope = seg0 (5)
+        onTrainerDisconnect(s);
+        const events = update(s, 16);              // would normally advance to seg1 (8)
+        expect(indexesFrom(events)).toEqual([1]);  // graph progress still advances
+        expect(slopesFrom(events)).toEqual([]);    // but NO slope command
+    });
+
+    test('reconnect requests a single neutralization while the ride is still active', () => {
+        const s = createState();
+        load(s, fixture());
+        startRide(s, 0);
+        onTrainerDisconnect(s);
+
+        const reconnect = onTrainerReconnect(s);
+        expect(slopesFrom(reconnect)).toEqual([0]); // exactly one neutral
+        expect(s.disconnected).toBe(false);
+        expect(s.neutralizeOnReconnect).toBe(false);
+
+        const again = onTrainerReconnect(s);        // not owed a second time
+        expect(slopesFrom(again)).toEqual([]);
+    });
+
+    test('reconnect does NOT neutralize if the ride was stopped meanwhile', () => {
+        const s = createState();
+        load(s, fixture());
+        startRide(s, 0);
+        onTrainerDisconnect(s);
+        stopRide(s);                                // ride ended during the outage
+
+        const reconnect = onTrainerReconnect(s);
+        expect(slopesFrom(reconnect)).toEqual([]);  // no neutral (course no longer active)
+        expect(s.neutralizeOnReconnect).toBe(false);
+    });
+
+    test('a disconnect with no active ride sets no flag', () => {
+        const s = createState();
+        load(s, fixture());                         // loaded but not started
+        onTrainerDisconnect(s);
+        expect(s.disconnected).toBe(false);
+        expect(s.neutralizeOnReconnect).toBe(false);
     });
 });

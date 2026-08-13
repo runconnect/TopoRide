@@ -243,16 +243,24 @@ trainer-disconnected**.
 - **Deferred** (not testable without hardware): "simulation incompatible" (needs
   the FTMS supported-ranges capability read) and "simulation command refused"
   (needs `fitness-machine-status` / `resultCode`, currently unused and unwired).
-- **Hardware limit**: on trainer disconnect the app cannot guarantee a grade
-  change on the equipment. It records `trainer-disconnected`; a single
-  neutralize-on-reconnect (during an active ride) belongs to the deferred
-  trainer-error lot — only the disconnect **status** is shipped here.
+- **Trainer reconnect (implemented)**: on a disconnect during an active ride the
+  engine sets `neutralizeOnReconnect` and sends NO command while the trainer is
+  unreachable (no command loop, no false claim that it was neutralized); slope
+  commands are suppressed in `update()` for the duration. On reconnect, if the
+  ride is still active, the engine requests neutral slope **exactly once** then
+  clears the flag; if the ride ended/stopped meanwhile, no reconnect
+  neutralization is sent.
+- **Hardware limit**: the app cannot guarantee a grade change on equipment that
+  is momentarily disconnected — it only records the disconnect status and
+  attempts the single neutral on reconnect.
 
 ## Safety
 
 - No slope command before Start (selecting a route only emits altitude).
 - No slope command unless a course ride has started (ERG workouts unaffected).
 - Neutral slope on: manual stop, end of route, workout change mid-ride.
+- On trainer disconnect during a ride: NO command while unreachable; a single
+  neutral slope is requested on reconnect, only if the ride is still active.
 - No command loop after stop/end; engine flags prevent repeats.
 - UI components issue NO direct Bluetooth calls — only `ui:route:*` /
   `ui:page-set` intents.
@@ -287,8 +295,12 @@ With trainer:
 
 ## Residual risks / limits
 
-- Trainer disconnect/reconnect neutralize-on-reconnect is deferred (status-only).
+- Trainer disconnect/reconnect neutralize-on-reconnect: **IMPLEMENTED** (single
+  neutral on reconnect if the ride is still active; no command during the
+  outage). Only the inherent inability to guarantee a hardware change *during*
+  the outage itself is unavoidable.
 - Detailed protocol error surfacing (FTMS `resultCode` /
-  `fitness-machine-status`) deferred.
+  `fitness-machine-status`) and "simulation incompatible" detection: deferred
+  (not testable without hardware).
 - Green build/tests do **not** validate real trainer behavior — hardware QA is
   required before merge.

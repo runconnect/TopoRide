@@ -47,10 +47,12 @@ function createState() {
         pointIndex: 0,
         index: 0,
         slope: 0,
-        lastSlope: NaN,   // last slope actually dispatched (for dedup)
+        lastSlope: NaN,     // last slope actually dispatched (for dedup)
         total: 0,
         points: [],
         simplified: [],
+        disconnected: false,          // trainer currently unreachable
+        neutralizeOnReconnect: false, // a neutral slope is owed on reconnect
     };
 }
 
@@ -60,6 +62,7 @@ function resetProgression(state) {
     state.startDistance = 0;
     state.pointIndex = 0;
     state.index = 0;
+    state.neutralizeOnReconnect = false;   // ride over: nothing owed on reconnect
 }
 
 // Select a course (db:workout). If a course ride was live, neutralize the
@@ -120,11 +123,14 @@ function update(state, rawDistance) {
         state.done = true;
         state.pointIndex = state.points.length - 1;
         state.index = state.simplified.length - 1;
+        state.neutralizeOnReconnect = false;   // course over: nothing owed
         events.push(['course:position', pos(state.points[state.points.length - 1])]);
         events.push(['course:index', state.index]);
         events.push(['course:done', undefined]);
-        events.push(['ui:slope-target-set', 0]);
-        state.lastSlope = 0;
+        if(!state.disconnected) {
+            events.push(['ui:slope-target-set', 0]);
+            state.lastSlope = 0;
+        }
         return events;
     }
 
@@ -132,18 +138,47 @@ function update(state, rawDistance) {
     state.pointIndex = nearestIndex(state.points, d);
     events.push(['course:position', pos(state.points[state.pointIndex])]);
 
-    // Segment selection (no modulo).
+    // Segment selection (no modulo). Graph progress always advances; the slope
+    // command is suppressed while the trainer is disconnected (no command loop,
+    // and we cannot deliver it anyway).
     const seg = segmentForDistance(state.simplified, d);
     if(seg && seg.index !== state.index) {
         state.index = seg.index;
         state.slope = Number.isFinite(seg.slope) ? seg.slope : 0;
-        events.push(['course:index', state.index]);   // graph progress always advances
-        if(Math.abs(state.slope - state.lastSlope) >= SLOPE_EPSILON) {
+        events.push(['course:index', state.index]);
+        if(!state.disconnected && Math.abs(state.slope - state.lastSlope) >= SLOPE_EPSILON) {
             state.lastSlope = state.slope;
             events.push(['ui:slope-target-set', state.slope]);
         }
     }
     return events;
+}
+
+// Trainer disconnect during a ride. We cannot change the grade of a device that
+// is unreachable, so we send NOTHING and do not pretend it was neutralized: we
+// only record that a neutralization is owed, to be attempted ONCE on reconnect
+// (and only if the ride is still active). No command loop is produced while the
+// trainer is away (update() suppresses slope commands while disconnected).
+function onTrainerDisconnect(state) {
+    if(state.started && !state.done) {
+        state.disconnected = true;
+        state.neutralizeOnReconnect = true;
+    }
+    return [];
+}
+
+// Trainer reconnect. If a neutralization was owed and the ride is still active,
+// request neutral slope exactly once, then clear the flag. Otherwise just clear
+// the flag and emit nothing (the ride ended/stopped meanwhile, or nothing owed).
+function onTrainerReconnect(state) {
+    state.disconnected = false;
+    const owed = state.neutralizeOnReconnect && state.started && !state.done;
+    state.neutralizeOnReconnect = false;   // cleared after the attempt decision
+    if(owed) {
+        state.lastSlope = 0;
+        return [['ui:slope-target-set', 0]];
+    }
+    return [];
 }
 
 // Stop the ride (watch:stopped). Neutral slope once for a live course, then reset
@@ -200,4 +235,6 @@ export {
     startRide,
     update,
     stopRide,
+    onTrainerDisconnect,
+    onTrainerReconnect,
 };

@@ -144,4 +144,34 @@ describe('integration — ride a route end-to-end (no trainer)', () => {
             expect(slopes).toEqual([]);                  // course inactive -> no slope, no sim
         });
     });
+
+    test('trainer disconnect then reconnect: no command during outage, one neutral after', () => {
+        inIso(xf => {
+            const { readGpxToRoute } = require(gpxPath);
+            const { createRideHandler } = require(ridePath);
+            require(coursePath);
+
+            const profile = readGpxToRoute(monoGpx, 'mono.gpx');
+            const total = profile.meta.distance;
+            const store = {route: profile, workout: null, distance: 0};
+            xf.create(store);
+            xf.reg('ui:route:ride', createRideHandler(xf));
+            const slopes = []; xf.sub('ui:slope-target-set', v => slopes.push(v));
+
+            xf.dispatch('ui:route:ride', null);
+            xf.dispatch('ui:workoutStart', null);          // seg0 slope
+            const before = slopes.length;
+
+            xf.dispatch('ble:controllable:disconnected');  // mid-ride outage
+            xf.dispatch('db:distance', {distance: total / 2}); // progression, NO slope command
+            expect(slopes.length).toBe(before);            // nothing sent while disconnected
+
+            xf.dispatch('ble:controllable:connected');     // reconnect
+            expect(slopes.length).toBe(before + 1);        // exactly one neutral
+            expect(slopes[slopes.length - 1]).toBe(0);
+
+            xf.dispatch('ble:controllable:connected');     // second reconnect -> nothing more
+            expect(slopes.length).toBe(before + 1);
+        });
+    });
 });
