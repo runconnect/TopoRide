@@ -1,165 +1,51 @@
-import { xf, equals, exists, first, } from './functions.js';
-import { models } from './models/models.js';
-import { Status, ControlMode, } from './ble/enums.js';
+//
+// Course (singleton wiring)
+//
+// Drives virtual progression along a course (FIT course or, since increment 2,
+// a GPX route converted to the course shape) based on db.distance, and sends the
+// matching slope to the trainer through the existing ui:slope-target-set /
+// ControlMode.sim chain.
+//
+// All progression logic lives in the pure, unit-tested ./course-engine.js.
+// This file only wires engine events to the xf bus and owns ONE piece of mutable
+// state that the engine must not own: the latest db.distance, captured so the
+// engine can record a distance OFFSET at start (progression starts at 0 without
+// altering the global db.distance reset).
+//
+// Safety (increment 2): slope commands are produced ONLY by the engine — i.e.
+// only once a course ride has started — and only for the course path. Stopping
+// an ERG workout that never started a course produces no simulation command.
+//
+
+import { xf } from './functions.js';
+import * as engine from './course-engine.js';
 
 function Course() {
 
     const abortController = new AbortController();
     const signal = {signal: abortController.signal};
 
-    xf.sub(`db:distance`,     onDistance.bind(this), signal);
-    xf.sub('db:workout',      onWorkout.bind(this), signal);
-    xf.sub('ui:workoutStart', onWatchStart.bind(this), signal);
-    xf.sub('ui:watchStart',   onWatchStart.bind(this), signal);
-    xf.sub('db:courseIndex',  onCourseIndex.bind(this), signal);
+    const state = engine.createState();
+    let currentDistance = 0;   // latest db.distance, used as the start offset
 
-    let started = false;
-    let distance = 0;
-    let index = 0;
-    let maxIndex = 0;
-    let maxPointIndex = 0;
-    let courseDistance = 0;
-    let r = 0;
-    let slope = 0;
-    let course;
-    let pointIndex = 0;
+    xf.sub('db:workout',    (workout) => emit(engine.load(state, workout)), signal);
+    xf.sub('db:distance',   (value)   => { currentDistance = value; emit(engine.update(state, value)); }, signal);
+    xf.sub('ui:workoutStart', ()      => emit(engine.startRide(state, currentDistance)), signal);
+    xf.sub('ui:watchStart',   ()      => emit(engine.startRide(state, currentDistance)), signal);
+    xf.sub('watch:stopped',   ()      => emit(engine.stopRide(state)), signal);
 
-    let segmentStart = 0;
-    let segment = {};
-
-    function isCourse() {
-        return exists(course?.points);
-    }
-    function restore() {
-    }
-    function onCourseIndex(courseIndex) {
-        console.log(`:course :index ${courseIndex}`);
-        index = courseIndex;
-    }
-    function onDistance(value) {
-        if(!started) return;
-
-        while((pointIndex % maxPointIndex) < course.points.length) {
-            if((value % courseDistance) > course.points[pointIndex].distance) {
-                // console.log(`< ${pointIndex}/${value} : ${pointIndex} ${course.points[pointIndex].distance}`);
-                pointIndex += 1;
-            } else {
-                var p0 = course.points[pointIndex-1]?.distance ?? 0;
-                var p1 = course.points[pointIndex].distance;
-
-                var p0d = Math.abs(p0 - value);
-                var p1d = Math.abs(p1 - value);
-
-                // console.log(`>= ${pointIndex}/${value} : ${p0} ~${p0d}, ${p1} ~${p1d}`);
-
-                if(p0d < p1d) {
-                    xf.dispatch('course:position', {
-                        position_lat: course.points[pointIndex-1].position_lat,
-                        position_long: course.points[pointIndex-1].position_long,
-                    });
-                    pointIndex = Math.max(pointIndex - 1, 0);
-                } else {
-                    xf.dispatch('course:position', {
-                        position_lat: course.points[pointIndex].position_lat,
-                        position_long: course.points[pointIndex].position_long,
-                    });
-                }
-
-                break;
-            }
-        }
-
-
-        distance = (parseFloat(value) % courseDistance);
-
-        if((distance - segmentStart) >= r || (segmentStart > distance)) {
-            const indexNext = (index + 1) % maxIndex;
-            xf.dispatch('course:index', indexNext);
-
-            setSegment(indexNext);
-
-            xf.dispatch(`ui:slope-target-set`, slope);
+    function emit(events) {
+        for(const [type, value] of events) {
+            xf.dispatch(type, value);
         }
     }
-    function onWorkout(workout) {
-        course = workout;
 
-        if(exists(course?.points)) {
-            console.log(first(course.points).y);
-
-            setCourse(course);
-            setSegment(index);
-
-            xf.dispatch('altitude', first(course.points).y);
-        }
-    }
-    function onWatchStart() {
-        if(isCourse()) {
-            start();
-        }
-    }
-    function start() {
-        if(distance > 0) return;
-        started = true;
-
-        // setWorkout
-        setCourse(course);
-        setSegment(index);
-        // r = indexToR(index);
-        // slope = indexToSlope(index);
-
-        xf.dispatch(`ui:slope-target-set`, slope);
-        xf.dispatch(`ui:mode-set`, ControlMode.sim);
-        console.log(`start a course ...`);
-    }
-    function setCourse(course) {
-        maxIndex = course.pointsSimplified.length-1;
-        maxPointIndex = course.points.length-1;
-        courseDistance = course.meta.distance;
-    }
-    function setSegment(index) {
-        segment = indexToSegment(index);
-        r = segment.r;
-        slope = segment.slope;
-        segmentStart = segment.distance ?? distance;
-    }
-    function indexToSlope(index) {
-        return course.pointsSimplified[index].slope;
-    }
-    function indexToR(index) {
-        return course.pointsSimplified[index].r;
-    }
-    function indexToSegment(index) {
-        return course.pointsSimplified[index];
-    }
-
-    Object.freeze({
-        start,
+    return Object.freeze({
+        isStarted: () => state.started,
+        isDone:    () => state.done,
+        isActive:  () => state.active,
     });
 }
-
-// r = 12;
-// slope = -0.4819;
-// distance = 7429;
-
-//  0: -1.2,    453, 0,
-//  1: -0.4, 	   94, 454,
-//  2:  1.2,    104, 548,
-//  3:  0.447, 1072, 652,
-//  4:  0.133,  299, 1724,
-//  5:  0.9,    564, 2023,
-//  6:  0.57,  1087, 2587,
-//  7:  0.0,    823, 3674,
-//  8: -0.7, 	  680, 4497,
-//  9: -0.46,	  649, 5177,
-// 10: -0.15,   390, 5826,
-// 11:  0.0,   1213, 6216,
-// 12: -0.4,     83, 7413,
-// 13: -3.9,     56, 7512,
-// 14: -1.0, 	  220, 7568,
-// 15:  0,        0, 7788,
-
-// 1:10, 0.4, 3, ~800
 
 const course = Course();
 

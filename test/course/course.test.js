@@ -9,10 +9,11 @@
  *   - run each test in jest.isolateModules (fresh xf + fresh course singleton),
  *   - instrument window.addEventListener to remove every listener after each test.
  *
- * NOTE: some assertions deliberately document GAPS that increment 2 will fix:
- *   - "never emits course:done"  -> the engine loops forever today (no end).
- *   - "empty points throws"      -> no guard against a degenerate course.
- * These two will be updated when the engine is corrected.
+ * NOTE: these tests run against the course SINGLETON via xf. The pure engine
+ * logic is covered directly in course-engine.test.js. The "no end / loop" gap
+ * captured originally is now FIXED (course.js delegates to course-engine.js);
+ * the test below was updated to assert the corrected end-of-route behavior. The
+ * "empty points" guard is covered in course-engine.test.js (isUsableCourse).
  */
 
 const fnsPath = '../../src/functions.js';
@@ -130,18 +131,19 @@ describe('course.js — characterization (current behavior, code unchanged)', ()
         });
     });
 
-    test('GAP: never emits course:done (current engine loops, has no end)', () => {
+    test('FIXED: reaching the end emits course:done once and stops (no loop)', () => {
         inIsolatedCourse(xf => {
             const done = [];
-            xf.sub('course:done', v => done.push(v));
+            xf.sub('course:done', () => done.push(true));
 
             xf.dispatch('db:workout', {workout: fixture()});
             xf.dispatch('ui:workoutStart', null);
-            xf.dispatch('db:distance', {distance: 45}); // beyond total
-            xf.dispatch('db:distance', {distance: 80}); // well beyond total
+            xf.dispatch('db:distance', {distance: 40});   // total -> end
+            expect(done).toHaveLength(1);
 
-            // Today the engine wraps (modulo) instead of ending.
-            expect(done).toEqual([]);
+            xf.dispatch('db:distance', {distance: 80});   // beyond -> no re-emit
+            xf.dispatch('db:distance', {distance: 5});    // would have wrapped before
+            expect(done).toHaveLength(1);
         });
     });
 
