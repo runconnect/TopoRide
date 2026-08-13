@@ -151,6 +151,13 @@ class RoutePreview extends HTMLElement {
         const p = profile.params;
         const others = profile.warnings; // non-blocking (e.g. multi-segment)
         const canRide = isRideable(profile);
+        const multiSegment = m.segmentCount > 1;
+
+        const rideNote = canRide
+            ? '<p class="route-preview--mode-note">Control mode for this ride: <strong>Simulation (slope)</strong>. Use the Start button on the ride screen to begin.</p>'
+            : (multiSegment
+                ? '<p class="route-preview--ride-blocked">Ce parcours contient plusieurs segments GPX. Il peut être prévisualisé, mais le mode simulation n\'est pas encore disponible afin d\'éviter une transition de pente imprévisible entre segments.</p>'
+                : '');
 
         return `
             <div class="route-preview--valid">
@@ -178,9 +185,7 @@ class RoutePreview extends HTMLElement {
                     <button class="route-preview--ride" type="button" ${canRide ? '' : 'disabled'}>
                         Ride this route
                     </button>
-                    ${canRide
-                        ? '<p class="route-preview--mode-note">Control mode for this ride: <strong>Simulation (slope)</strong>. Use the Start button on the ride screen to begin.</p>'
-                        : ''}
+                    ${rideNote}
                 </div>
 
                 ${others.length ? `<ul class="route-preview--warnings">${others.map(w => `<li>${escapeHtml(w.message)}</li>`).join('')}</ul>` : ''}

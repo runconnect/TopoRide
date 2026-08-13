@@ -91,6 +91,15 @@ describe('<route-preview> — Ride action', () => {
         expect(rides).toHaveLength(0);
     });
 
+    test('a multi-segment route shows the explicit blocking message', async () => {
+        const el = await mount();
+        setRoute(multiProfile);
+        const blocked = el.querySelector('.route-preview--ride-blocked');
+        expect(blocked).not.toBeNull();
+        expect(blocked.textContent).toMatch(/plusieurs segments GPX/);
+        expect(blocked.textContent).toMatch(/simulation/);
+    });
+
     test('no ride button is shown when there is no route (empty state)', async () => {
         const el = await mount();
         expect(el.querySelector('.route-preview--ride')).toBeNull();
