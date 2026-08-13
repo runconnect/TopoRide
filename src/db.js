@@ -106,6 +106,10 @@ let db = {
 
     // Course
     courseIndex: 0,
+    courseDone: false,
+
+    // Trainer connection (controllable). Drives the ride status display.
+    trainerConnected: false,
 
     // GPX route (in-memory only in this increment; not persisted, not added to
     // the workout library, and never affects db.workout or the trainer).
@@ -396,6 +400,15 @@ xf.reg('ui:route:clear', function(_, db) {
 // db.route intact. Multi-segment and invalid routes are blocked inside the
 // handler (routeToCourse returns null).
 xf.reg('ui:route:ride', createRideHandler(xf));
+
+// Ride status signals (increment 2, testable subset only).
+// courseDone flips true when the engine emits course:done, and is reset whenever
+// the current workout changes (covers starting another ride / selecting another
+// workout). trainerConnected follows the controllable connection events.
+xf.reg('course:done',                 (_, db) => { db.courseDone = true; });
+xf.reg('db:workout',                  (_, db) => { db.courseDone = false; });
+xf.reg('ble:controllable:connected',  (_, db) => { db.trainerConnected = true; });
+xf.reg('ble:controllable:disconnected', (_, db) => { db.trainerConnected = false; });
 xf.reg('watch:stopped', (_, db) => {
     try {
         models.activity.createFromCurrent(db);

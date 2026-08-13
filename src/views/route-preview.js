@@ -16,6 +16,7 @@
 
 import { xf } from '../functions.js';
 import { isRideable } from '../route/ride.js';
+import { deriveRideStatus } from '../route/ride-status.js';
 
 const SVG_W = 320;
 const SVG_H = 90;
@@ -26,6 +27,8 @@ class RoutePreview extends HTMLElement {
         super();
         this.profile = null;
         this.watchStatus = 'stopped';
+        this.courseDone = false;
+        this.trainerConnected = false;
     }
 
     connectedCallback() {
@@ -44,11 +47,13 @@ class RoutePreview extends HTMLElement {
                     </label>
                     <button class="route-preview--clear" type="button">Remove route</button>
                 </div>
+                <div class="route-preview--status"></div>
                 <div class="route-preview--content"></div>
             </div>
         `;
 
         this.$content = this.querySelector('.route-preview--content');
+        this.$status = this.querySelector('.route-preview--status');
         this.$file = this.querySelector('.route-preview--file');
         this.$clear = this.querySelector('.route-preview--clear');
 
@@ -60,6 +65,8 @@ class RoutePreview extends HTMLElement {
 
         xf.sub('db:route', this.onRoute.bind(this), signal);
         xf.sub('db:watchStatus', this.onWatchStatus.bind(this), signal);
+        xf.sub('db:courseDone', this.onCourseDone.bind(this), signal);
+        xf.sub('db:trainerConnected', this.onTrainerConnected.bind(this), signal);
         this.render();
     }
 
@@ -92,6 +99,7 @@ class RoutePreview extends HTMLElement {
     onWatchStatus(status) {
         this.watchStatus = status;
         this.applyClearState();
+        this.renderStatus();
     }
 
     // The "Remove route" action is disabled while a session is active: a route
@@ -107,20 +115,43 @@ class RoutePreview extends HTMLElement {
             : '';
     }
 
+    onCourseDone(value) {
+        this.courseDone = value === true;
+        this.renderStatus();
+    }
+
+    onTrainerConnected(value) {
+        this.trainerConnected = value === true;
+        this.renderStatus();
+    }
+
+    // Lightweight, localized ride status (Route tab). Derives a single
+    // actionable line from db.route + watch status + courseDone + trainer
+    // connection. See src/route/ride-status.js for the (tested) rules.
+    renderStatus() {
+        if(!this.$status) return;
+        const {key, message} = deriveRideStatus({
+            hasRoute: !!(this.profile && this.profile.valid),
+            courseDone: this.courseDone,
+            watchStatus: this.watchStatus,
+            trainerConnected: this.trainerConnected,
+        });
+        this.$status.textContent = message;
+        this.$status.setAttribute('data-status', key);
+        this.$status.style.display = message ? '' : 'none';
+    }
+
     render() {
         const profile = this.profile;
         if(!profile) {
             this.$content.innerHTML = this.renderEmpty();
-            this.applyClearState();
-            return;
-        }
-        if(!profile.valid) {
+        } else if(!profile.valid) {
             this.$content.innerHTML = this.renderError(profile);
-            this.applyClearState();
-            return;
+        } else {
+            this.$content.innerHTML = this.renderValid(profile);
         }
-        this.$content.innerHTML = this.renderValid(profile);
         this.applyClearState();
+        this.renderStatus();
     }
 
     renderEmpty() {

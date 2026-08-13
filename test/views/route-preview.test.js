@@ -142,3 +142,38 @@ describe('<route-preview> — Remove gating during a session', () => {
         expect(clears).toHaveLength(0);
     });
 });
+
+describe('<route-preview> — ride status line', () => {
+
+    test('shows the finished status when the course is done', async () => {
+        const el = await mount();
+        setRoute(monoProfile);
+        xf.dispatch('db:courseDone', {courseDone: true});
+
+        const status = el.querySelector('.route-preview--status');
+        expect(status.getAttribute('data-status')).toBe('finished');
+        expect(status.textContent).toMatch(/finished/i);
+        expect(status.textContent).toMatch(/neutral/i);
+    });
+
+    test('shows trainer-disconnected during an active ride without a trainer', async () => {
+        const el = await mount();
+        setRoute(monoProfile);
+        setWatchStatus('started');
+        xf.dispatch('db:trainerConnected', {trainerConnected: false});
+
+        const status = el.querySelector('.route-preview--status');
+        expect(status.getAttribute('data-status')).toBe('trainer-disconnected');
+        expect(status.textContent).toMatch(/disconnect|unreachable/i);
+    });
+
+    test('shows riding when active with a trainer connected', async () => {
+        const el = await mount();
+        setRoute(monoProfile);
+        setWatchStatus('started');
+        xf.dispatch('db:trainerConnected', {trainerConnected: true});
+
+        const status = el.querySelector('.route-preview--status');
+        expect(status.getAttribute('data-status')).toBe('riding');
+    });
+});
