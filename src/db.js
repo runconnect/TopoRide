@@ -4,6 +4,13 @@ import { Sound } from './sound.js';
 import { idb } from './storage/idb.js';
 import { ControlMode, } from './ble/enums.js';
 import { TimerStatus, } from './activity/enums.js';
+import { readGpxToRoute } from './route/gpx-route.js';
+import {
+    MAX_FILE_BYTES,
+    buildRouteProfile,
+    WarningCode,
+    ERROR,
+} from './route/route-model.js';
 
 // import { trainerMock } from './simulation-scripts.js';
 
@@ -98,6 +105,10 @@ let db = {
 
     // Course
     courseIndex: 0,
+
+    // GPX route (in-memory only in this increment; not persisted, not added to
+    // the workout library, and never affects db.workout or the trainer).
+    route: null,
 
     // Request ANT+ Device
     antSearchList: [],
@@ -336,6 +347,47 @@ xf.reg('ui:workout:upload', async function(files, db) {
         xf.dispatch('db:workouts', db);
     }
 
+});
+
+// GPX route import. Reads via the existing fileHandler (file.js now handles .gpx),
+// parses into a RouteProfile, and stores it in db.route only. It is intentionally
+// NOT wired to db.workout, course.js, or the trainer in this increment.
+xf.reg('ui:route:upload', async function(file, db) {
+    if(!file) return;
+
+    // Anti-freeze guard: refuse oversized files before any synchronous parsing.
+    if(file.size > MAX_FILE_BYTES) {
+        db.route = buildRouteProfile({
+            rawPoints: [],
+            fileName: file.name,
+            name: file.name,
+            warnings: [{
+                level: ERROR,
+                code: WarningCode.FileTooLarge,
+                message: `File too large (${file.size} bytes); the limit is ${MAX_FILE_BYTES} bytes.`,
+            }],
+        });
+        return;
+    }
+
+    try {
+        const { result, name } = await models.workout.readFromFile(file);
+        db.route = readGpxToRoute(result, name);
+    } catch(err) {
+        db.route = buildRouteProfile({
+            rawPoints: [],
+            fileName: file.name,
+            name: file.name,
+            warnings: [{
+                level: ERROR,
+                code: WarningCode.ParseError,
+                message: `Could not read the file: ${err && err.message ? err.message : err}`,
+            }],
+        });
+    }
+});
+xf.reg('ui:route:clear', function(_, db) {
+    db.route = null;
 });
 xf.reg('watch:stopped', (_, db) => {
     try {

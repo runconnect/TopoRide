@@ -1285,6 +1285,10 @@ class NavigationStack extends HTMLElement {
                     report: {
                         $view: document.querySelector(`#view--workouts-report`),
                         $link: document.querySelector(`#link--workouts-report`),
+                    },
+                    route: {
+                        $view: document.querySelector(`#view--workouts-route`),
+                        $link: document.querySelector(`#link--workouts-route`),
                     }
                 }
             },
@@ -1330,6 +1334,10 @@ class NavigationStack extends HTMLElement {
         }
         if(action === 'workouts:report') {
             this.switch('report', this.tabs.workouts.children);
+            return;
+        }
+        if(action === 'workouts:route') {
+            this.switch('route', this.tabs.workouts.children);
             return;
         }
     }
